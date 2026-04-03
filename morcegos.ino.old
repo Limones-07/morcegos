@@ -1,0 +1,273 @@
+/*
+Author: João Pedro Lima <07limones@gmail.com>
+*/
+
+#define COMMON_TRIGGER 2
+
+#define E_HEAD A0
+#define V_HEAD 3
+#define B_HEAD 4
+
+#define E_ARML A1
+#define V_ARML 5
+#define B_ARML 7
+
+#define E_ARMR A2
+#define V_ARMR 6
+#define B_ARMR 8
+
+#define E_LEGR A3
+#define V_LEGR 9
+#define B_LEGR 10
+
+#define E_LEGL A4
+#define V_LEGL 11
+#define B_LEGL 12
+
+#define LOWER_SENSOR_LIMIT 2
+#define CRITICAL_DISTANCE 10
+#define WARNING_DISTANCE 20
+#define CLOSE_DISTANCE 30
+#define GREATER_SENSOR_LIMIT 400
+
+#define STRONG_VIBRACALL 100
+#define WEAK_VIBRACALL 75
+
+#define PASSIVE_BUZZER
+
+#define note_C 261
+#define note_D 293
+#define note_E 329
+#define note_F 349
+#define note_G 392
+#define note_A 440
+#define note_B 493
+
+#define DEBUG
+
+typedef struct Member {
+  int echo;
+  int vibracall;
+  int buzzer; 
+  const char* description;
+  bool v_strong_enable;
+  bool v_weak_enable;
+  bool b_enable;
+} Member;
+
+Member members[] = {
+  {E_HEAD, V_HEAD, B_HEAD, "HEAD"},
+  {E_ARML, V_ARML, B_ARML, "ARML"},
+  {E_ARMR, V_ARMR, B_ARMR, "ARMR"},
+  {E_LEGR, V_LEGR, B_LEGR, "LEGR"},
+  {E_LEGL, V_LEGL, B_LEGL, "LEGL"}
+};
+
+void reset(Member member); 
+// ThinkerCAD made me define the function here for some reason
+// (ArduinoIDE doesn't ¯\_(ツ)_/¯ )
+
+void setup() {
+  #ifdef DEBUG
+  Serial.begin(115200);
+  Serial.println("STARTING. =)");
+
+  Serial.print("- Configuring pins... ");
+  #endif
+  pinMode(COMMON_TRIGGER, OUTPUT);
+
+  Member member;
+  for (int i = 0; i < sizeof(members) / sizeof(members[0]); i++) {
+    member = members[i];
+    pinMode(member.echo, INPUT);
+    pinMode(member.vibracall, OUTPUT);
+    pinMode(member.buzzer, OUTPUT);
+  }
+  #ifdef DEBUG
+  Serial.println("DONE.");
+  Serial.println("End of setup, starting loop. :D");
+  Serial.println("-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+  #endif
+}
+
+void loop() {
+  #ifdef DEBUG
+  Serial.println("Loop... ");
+  #endif
+
+  static bool error_led = false;
+  Member* member_ptr;
+  for (int i = 0; i < sizeof(members) / sizeof(members[0]); i++) {
+    member_ptr = &members[i];
+    int distance = get_distance(member_ptr->echo);
+    #ifdef DEBUG
+    Serial.print("- Distance parsed from ");
+    Serial.print(member_ptr->description);
+    Serial.print(" (cm): ");
+    Serial.println(distance);
+    #endif
+    if (distance < LOWER_SENSOR_LIMIT || distance > GREATER_SENSOR_LIMIT) {
+      #ifdef DEBUG
+      Serial.println("- READING ERROR. Continuing.");
+      #endif
+      // digitalWrite(LED_BUILTIN, HIGH);
+      if (!error_led) {
+        digitalWrite(LED_BUILTIN, HIGH);
+        error_led = true;
+      }
+      continue;
+    } 
+    if (error_led) {  // If it didn't fail, it should be fine to turn the led off
+      digitalWrite(LED_BUILTIN, LOW);
+      error_led = false;
+    }
+    if (distance < CRITICAL_DISTANCE) {
+      #ifdef DEBUG
+      // Serial.print("- Triggering vibracall at STRONG_VIBRACALL% of strength... ");
+      // Serial.print("- Scheduling to trigger vibracall from ");
+      Serial.print("- Triggering vibracall from ");
+      Serial.print(member_ptr->description);
+      Serial.print(" at ");
+      Serial.print(STRONG_VIBRACALL);
+      Serial.print("% of strength... ");
+      #endif
+      // analogWrite(member_ptr->vibracall, (255 * STRONG_VIBRACALL / 100));
+      if (!member_ptr->v_strong_enable) {
+        analogWrite(member_ptr->vibracall, (255 * STRONG_VIBRACALL / 100));
+        member_ptr->v_strong_enable = true;
+      }
+      #ifdef DEBUG
+      Serial.println("DONE.");
+      // Serial.print("- Scheduling to trigger buzzer from ");
+      Serial.print("- Triggering buzzer from ");
+      Serial.print(member_ptr->description);
+      Serial.print("...");
+      #endif
+      if (!member_ptr->b_enable) {
+        trigger_buzzer(member_ptr->buzzer);
+        member_ptr->b_enable = true;
+      }
+      #ifdef DEBUG
+      Serial.println("DONE.");
+      #endif
+      member_ptr->v_weak_enable = false;
+    }
+    else if (distance < WARNING_DISTANCE) {
+      #ifdef DEBUG
+      // Serial.print("- Triggering vibracall at STRONG_VIBRACALL% of strength... ");
+      // Serial.print("- Scheduling to trigger vibracall from ");
+      Serial.print("- Triggering vibracall from ");
+      Serial.print(member_ptr->description);
+      Serial.print(" at ");
+      Serial.print(STRONG_VIBRACALL);
+      Serial.print("% of strength... ");
+      #endif
+      // analogWrite(member_ptr->vibracall, (255 * STRONG_VIBRACALL / 100));
+      if (!member_ptr->v_strong_enable) {
+        analogWrite(member_ptr->vibracall, (255 * STRONG_VIBRACALL / 100));
+        member_ptr->v_strong_enable = true;
+      }
+      #ifdef DEBUG
+      Serial.println("DONE.");
+      Serial.print("- Scheduling to reset the buzzer from ");
+      Serial.print(member_ptr->description);
+      Serial.println(".");
+      #endif
+      member_ptr->v_weak_enable = false;
+      member_ptr->b_enable = false;
+    }
+    else if (distance < CLOSE_DISTANCE) {
+      #ifdef DEBUG
+      // Serial.print("- Triggering vibracall at WEAK_VIBRACALL% of strength... ");
+      // Serial.print("- Scheduling to trigger vibracall from ");
+      Serial.print("- Triggering vibracall from ");
+      Serial.print(member_ptr->description);
+      Serial.print(" at ");
+      Serial.print(WEAK_VIBRACALL);
+      Serial.print("% of strength... ");
+      #endif
+      // analogWrite(member_ptr->vibracall, (255 * WEAK_VIBRACALL / 100));
+      if (!member_ptr->v_weak_enable) {
+        analogWrite(member_ptr->vibracall, (255 * WEAK_VIBRACALL / 100));
+        member_ptr->v_weak_enable = true;
+      }
+      #ifdef DEBUG
+      Serial.println("DONE");
+      Serial.print("- Scheduling to reset the buzzer from ");
+      Serial.print(member_ptr->description);
+      Serial.println(".");
+      #endif
+      member_ptr->v_strong_enable = false;
+      member_ptr->b_enable = false;
+    }
+    else {
+      #ifdef DEBUG
+      Serial.print("- Screduling to reset everything from ");
+      Serial.print(member_ptr->description);
+      Serial.println(".");
+      #endif
+      member_ptr->v_strong_enable = false;
+      member_ptr->v_weak_enable = false;
+      member_ptr->b_enable = false;
+    }
+    reset(*member_ptr);
+  }
+  #ifdef DEBUG
+  Serial.println("Loop DONE!");
+  #endif
+  delay(100);
+}
+
+void reset(Member member) {
+  #ifdef DEBUG
+  Serial.print("- Resetting outputs from ");
+  Serial.print(member.description);
+  Serial.print("... ");
+  #endif
+  if (!member.b_enable) {
+    reset_buzzer(member.buzzer);
+  }
+  if (!(member.v_strong_enable || member.v_weak_enable)) {
+    analogWrite(member.vibracall, 0);
+  }
+  #ifdef DEBUG
+  Serial.println("DONE.");
+  #endif
+}
+
+void reset_buzzer(int pin) {
+  #ifdef PASSIVE_BUZZER
+  noTone(pin);
+  #endif
+  #ifndef PASSIVE_BUZZER
+  digitalWrite(pin, LOW);
+  #endif
+}
+
+void trigger_buzzer(int pin) {
+  #ifdef PASSIVE_BUZZER
+  tone(pin, note_F);
+  #endif
+  #ifndef PASSIVE_BUZZER
+  digitalWrite(pin, HIGH);
+  #endif
+}
+
+void send_trigger() {
+  #ifdef DEBUG
+  Serial.print("- Sending universal trigger... ");
+  #endif
+  digitalWrite(COMMON_TRIGGER, LOW);
+  delay(1);
+  digitalWrite(COMMON_TRIGGER, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(COMMON_TRIGGER, LOW);
+  #ifdef DEBUG
+  Serial.println("DONE");
+  #endif
+}
+
+int get_distance(int pin) {
+  send_trigger();
+  return pulseIn(pin, HIGH, 125000) / 58;
+}
